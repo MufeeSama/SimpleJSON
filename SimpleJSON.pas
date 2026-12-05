@@ -1,4 +1,4 @@
-unit SimpleJSON;
+﻿unit SimpleJSON;
 
 interface
 

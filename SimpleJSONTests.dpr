@@ -270,7 +270,10 @@ begin
       ExitCode := 2;
     end;
   end;
-  Writeln;
-  Write('按 Enter 键退出...');
-  Readln;
+  if ParamCount = 0 then
+  begin
+    Writeln;
+    Write('按 Enter 键退出...');
+    Readln;
+  end;
 end.
