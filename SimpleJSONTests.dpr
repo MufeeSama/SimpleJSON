@@ -1,4 +1,4 @@
-program SimpleJSONTests;
+﻿program SimpleJSONTests;
 
 {$APPTYPE CONSOLE}
 
@@ -137,6 +137,9 @@ begin
   ExpectOk('2024-01-15T09:30:00.123Z', EncodeDateTime(2024, 1, 15, 9, 30, 0, 123));
   ExpectOk('2024-01-15 09:30:00', EncodeDateTime(2024, 1, 15, 9, 30, 0, 0));
   ExpectOk('2024-01-15 09:30:00.456', EncodeDateTime(2024, 1, 15, 9, 30, 0, 456));
+  ExpectOk('2024-01-15t09:30:00', EncodeDateTime(2024, 1, 15, 9, 30, 0, 0));
+  ExpectOk('2024-01-15T09:30:00z', EncodeDateTime(2024, 1, 15, 9, 30, 0, 0));
+  ExpectOk('2024-01-15T09:30:00,123', EncodeDateTime(2024, 1, 15, 9, 30, 0, 123));
   ExpectOk('2024-01-15T09:30:00.5', EncodeDateTime(2024, 1, 15, 9, 30, 0, 500));
   ExpectOk('2024-01-15T09:30:00.5+08:00', EncodeDateTime(2024, 1, 15, 9, 30, 0, 500));
   ExpectOk('2024-01-15T09:30:00.123456', EncodeDateTime(2024, 1, 15, 9, 30, 0, 123));
@@ -146,6 +149,7 @@ begin
   ExpectFail('garbage');
   ExpectFail('2024-13-01T00:00:00');
   ExpectFail('2024-01-15T25:00:00');
+  ExpectFail('2024-01-15T09:30:00abc');
 
   Json := TJson.Parse('{"t":"2024-01-15T09:30:00.123+08:00"}');
   Check('D 属性读取', Json.D['t'] = EncodeDateTime(2024, 1, 15, 9, 30, 0, 123));

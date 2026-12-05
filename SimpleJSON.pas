@@ -250,8 +250,10 @@ begin
   DateStr := S;
   TimeStr := '';
 
-  // 分离日期和时间（'T' 或空格分隔）
+  // 分离日期和时间（'T'/'t' 或空格分隔）
   P := Pos('T', DateStr);
+  if P = 0 then
+    P := Pos('t', DateStr);
   if P = 0 then
     P := Pos(' ', DateStr);
   if P > 0 then
@@ -260,10 +262,10 @@ begin
     DateStr := Copy(DateStr, 1, P - 1);
   end;
 
-  // 剥离时区后缀（Z / +08:00 / -0500），避免污染毫秒解析
+  // 剥离时区后缀（Z/z / +08:00 / -0500），避免污染毫秒解析
   if TimeStr <> '' then
   begin
-    if TimeStr[Length(TimeStr)] = 'Z' then
+    if (TimeStr[Length(TimeStr)] = 'Z') or (TimeStr[Length(TimeStr)] = 'z') then
       TimeStr := Copy(TimeStr, 1, Length(TimeStr) - 1)
     else
     begin
@@ -274,6 +276,13 @@ begin
         TimeStr := Copy(TimeStr, 1, P - 1);
     end;
   end;
+
+  // 时间部分只允许数字、冒号和小数分隔符；存在无法识别的尾部内容时整体判为失败，
+  // 避免把 "2024-01-15T09:30:00abc" 之类输入静默解析成 "09:30:00"
+  for P := 1 to Length(TimeStr) do
+    if not (((TimeStr[P] >= '0') and (TimeStr[P] <= '9')) or
+            (TimeStr[P] = ':') or (TimeStr[P] = '.') or (TimeStr[P] = ',')) then
+      Exit;
 
   // 解析日期 yyyy-mm-dd
   if Length(DateStr) < 10 then
@@ -302,7 +311,10 @@ begin
     if Length(TimeStr) >= 8 then
       if TryStrToInt(Copy(TimeStr, 7, 2), TempInt) then Sec := TempInt;
 
+    // ISO 8601 允许用 '.' 或 ',' 作为小数秒分隔符
     P := Pos('.', TimeStr);
+    if P = 0 then
+      P := Pos(',', TimeStr);
     if P > 0 then
     begin
       MSStr := Copy(TimeStr, P + 1, MaxInt);
