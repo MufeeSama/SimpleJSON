@@ -1,9 +1,9 @@
-﻿unit SimpleJSON;
+unit SimpleJSON;
 
 interface
 
 uses
-  System.SysUtils, System.Classes, System.JSON, System.Generics.Collections;
+  System.SysUtils, System.Classes, System.JSON;
 
 const
   JSON_DATE_FORMAT = 'yyyy-mm-dd"T"hh:nn:ss.zzz';
@@ -183,8 +183,6 @@ type
   private
     FArray: System.JSON.TJSONArray;
     FOwned: Boolean;
-    FJsonWrappers: TObjectList<TJson>;
-    FArrayWrappers: TObjectList<TJsonArray>;
     function GetCount: Integer;
     function GetS(Index: Integer): string;
     function GetI(Index: Integer): Integer;
@@ -236,77 +234,86 @@ function TryParseJSONDateTime(const S: string; out Value: TDateTime): Boolean;
 implementation
 
 uses
-  System.Character, System.DateUtils;
+  System.DateUtils, System.IOUtils;
 
 function TryParseJSONDateTime(const S: string; out Value: TDateTime): Boolean;
 var
   Year, Month, Day, Hour, Min, Sec, MSec: Word;
-  DateStr, TimeStr: string;
+  DateStr, TimeStr, MSStr: string;
   P, TempInt: Integer;
 begin
   Result := False;
   Value := 0;
   if S = '' then
     Exit;
-    
+
   DateStr := S;
   TimeStr := '';
-  
+
+  // 分离日期和时间（'T' 或空格分隔）
   P := Pos('T', DateStr);
+  if P = 0 then
+    P := Pos(' ', DateStr);
   if P > 0 then
   begin
     TimeStr := Copy(DateStr, P + 1, MaxInt);
     DateStr := Copy(DateStr, 1, P - 1);
   end;
-  
-  if (Length(DateStr) > 10) and CharInSet(DateStr[Length(DateStr) - 5], ['+', '-']) then
+
+  // 剥离时区后缀（Z / +08:00 / -0500），避免污染毫秒解析
+  if TimeStr <> '' then
   begin
-    DateStr := Copy(DateStr, 1, Length(DateStr) - 6);
-    TimeStr := '';
+    if TimeStr[Length(TimeStr)] = 'Z' then
+      TimeStr := Copy(TimeStr, 1, Length(TimeStr) - 1)
+    else
+    begin
+      P := Pos('+', TimeStr);
+      if P = 0 then
+        P := Pos('-', TimeStr);
+      if P > 0 then
+        TimeStr := Copy(TimeStr, 1, P - 1);
+    end;
   end;
-  if (Length(TimeStr) > 1) and (TimeStr[Length(TimeStr)] = 'Z') then
-    TimeStr := Copy(TimeStr, 1, Length(TimeStr) - 1);
-    
-  if Length(DateStr) >= 10 then
-  begin
-    if not TryStrToInt(Copy(DateStr, 1, 4), TempInt) then Exit;
-    Year := TempInt;
-    if not TryStrToInt(Copy(DateStr, 6, 2), TempInt) then Exit;
-    Month := TempInt;
-    if not TryStrToInt(Copy(DateStr, 9, 2), TempInt) then Exit;
-    Day := TempInt;
-    if (Year < 1) or (Year > 9999) then Exit;
-    if (Month < 1) or (Month > 12) then Exit;
-    if (Day < 1) or (Day > 31) then Exit;
-  end
-  else
+
+  // 解析日期 yyyy-mm-dd
+  if Length(DateStr) < 10 then
     Exit;
-    
+  if not TryStrToInt(Copy(DateStr, 1, 4), TempInt) then Exit;
+  Year := TempInt;
+  if not TryStrToInt(Copy(DateStr, 6, 2), TempInt) then Exit;
+  Month := TempInt;
+  if not TryStrToInt(Copy(DateStr, 9, 2), TempInt) then Exit;
+  Day := TempInt;
+  if (Year < 1) or (Year > 9999) then Exit;
+  if (Month < 1) or (Month > 12) then Exit;
+  if (Day < 1) or (Day > 31) then Exit;
+
+  // 解析时间与毫秒（支持 1-3 位小数秒）
   Hour := 0;
   Min := 0;
   Sec := 0;
   MSec := 0;
-  
   if TimeStr <> '' then
   begin
     if Length(TimeStr) >= 2 then
-    begin
       if TryStrToInt(Copy(TimeStr, 1, 2), TempInt) then Hour := TempInt;
-    end;
     if Length(TimeStr) >= 5 then
-    begin
       if TryStrToInt(Copy(TimeStr, 4, 2), TempInt) then Min := TempInt;
-    end;
     if Length(TimeStr) >= 8 then
-    begin
       if TryStrToInt(Copy(TimeStr, 7, 2), TempInt) then Sec := TempInt;
-    end;
-    if Length(TimeStr) >= 12 then
+
+    P := Pos('.', TimeStr);
+    if P > 0 then
     begin
-      if TryStrToInt(Copy(TimeStr, 10, 3), TempInt) then MSec := TempInt;
+      MSStr := Copy(TimeStr, P + 1, MaxInt);
+      if Length(MSStr) > 3 then
+        MSStr := Copy(MSStr, 1, 3);
+      while Length(MSStr) < 3 do
+        MSStr := MSStr + '0';
+      if TryStrToInt(MSStr, TempInt) then MSec := TempInt;
     end;
   end;
-  
+
   try
     Value := EncodeDateTime(Year, Month, Day, Hour, Min, Sec, MSec);
     Result := True;
@@ -355,15 +362,17 @@ end;
 
 class function TJson.ParseFile(const FileName: string): IJson;
 var
-  List: TStringList;
+  Bytes: TBytes;
+  Encoding: TEncoding;
+  BOMLength: Integer;
 begin
-  List := TStringList.Create;
-  try
-    List.LoadFromFile(FileName, TEncoding.UTF8);
-    Result := Parse(List.Text);
-  finally
-    List.Free;
-  end;
+  // 按字节读取后识别 BOM；无 BOM 时按 UTF-8 解码。
+  // 不能用 TFile.ReadAllText(Path, TEncoding.UTF8)：它无条件跳过 3 字节前导码，会破坏无 BOM 文件。
+  Bytes := TFile.ReadAllBytes(FileName);
+  BOMLength := TEncoding.GetBufferEncoding(Bytes, Encoding);
+  if BOMLength = 0 then
+    Encoding := TEncoding.UTF8;
+  Result := Parse(Encoding.GetString(Bytes, BOMLength, Length(Bytes) - BOMLength));
 end;
 
 class function TJson.LoadFromFile(const FileName: string): IJson;
@@ -766,10 +775,20 @@ begin
 end;
 
 procedure TJson.Clear;
+var
+  i: Integer;
 begin
-  if Assigned(FObject) then
+  if not Assigned(FObject) then
+    Exit;
+  if FOwned then
+  begin
     FreeAndNil(FObject);
-  FObject := System.JSON.TJSONObject.Create;
+    FObject := System.JSON.TJSONObject.Create;
+  end
+  else
+    // 非拥有视图：就地清空共享结构，不释放父对象仍持有的容器
+    for i := FObject.Count - 1 downto 0 do
+      FObject.RemovePair(FObject.Pairs[i].JsonString.Value).Free;
 end;
 
 function TJson.GetKeys: TArray<string>;
@@ -916,8 +935,6 @@ begin
   inherited Create;
   FArray := System.JSON.TJSONArray.Create;
   FOwned := True;
-  FJsonWrappers := TObjectList<TJson>.Create(False);
-  FArrayWrappers := TObjectList<TJsonArray>.Create(False);
 end;
 
 constructor TJsonArray.Create(AArray: System.JSON.TJSONArray; AOwned: Boolean);
@@ -925,14 +942,10 @@ begin
   inherited Create;
   FArray := AArray;
   FOwned := AOwned;
-  FJsonWrappers := TObjectList<TJson>.Create(False);
-  FArrayWrappers := TObjectList<TJsonArray>.Create(False);
 end;
 
 destructor TJsonArray.Destroy;
 begin
-  FJsonWrappers.Free;
-  FArrayWrappers.Free;
   if FOwned and Assigned(FArray) then
     FArray.Free;
   inherited;
@@ -1036,36 +1049,26 @@ end;
 function TJsonArray.GetO(Index: Integer): IJson;
 var
   Value: System.JSON.TJSONValue;
-  Json: TJson;
 begin
   Result := nil;
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
     if Value is System.JSON.TJSONObject then
-    begin
-      Json := TJson.Create(System.JSON.TJSONObject(Value), False);
-      FJsonWrappers.Add(Json);
-      Result := Json;
-    end;
+      Result := TJson.Create(System.JSON.TJSONObject(Value), False);
   end;
 end;
 
 function TJsonArray.GetA(Index: Integer): IJsonArray;
 var
   Value: System.JSON.TJSONValue;
-  Arr: TJsonArray;
 begin
   Result := nil;
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
     if Value is System.JSON.TJSONArray then
-    begin
-      Arr := TJsonArray.Create(System.JSON.TJSONArray(Value), False);
-      FArrayWrappers.Add(Arr);
-      Result := Arr;
-    end;
+      Result := TJsonArray.Create(System.JSON.TJSONArray(Value), False);
   end;
 end;
 
@@ -1157,44 +1160,46 @@ end;
 function TJsonArray.AddObject: IJson;
 var
   NewObj: System.JSON.TJSONObject;
-  Json: TJson;
 begin
   if not Assigned(FArray) then
     FArray := System.JSON.TJSONArray.Create;
   NewObj := System.JSON.TJSONObject.Create;
   FArray.Add(NewObj);
-  Json := TJson.Create(NewObj, False);
-  FJsonWrappers.Add(Json);
-  Result := Json;
+  Result := TJson.Create(NewObj, False);
 end;
 
 function TJsonArray.AddArray: IJsonArray;
 var
   NewArr: System.JSON.TJSONArray;
-  Arr: TJsonArray;
 begin
   if not Assigned(FArray) then
     FArray := System.JSON.TJSONArray.Create;
   NewArr := System.JSON.TJSONArray.Create;
   FArray.Add(NewArr);
-  Arr := TJsonArray.Create(NewArr, False);
-  FArrayWrappers.Add(Arr);
-  Result := Arr;
+  Result := TJsonArray.Create(NewArr, False);
 end;
 
 procedure TJsonArray.Delete(Index: Integer);
 begin
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
-    FArray.Remove(Index);
+    FArray.Remove(Index).Free;
 end;
 
 procedure TJsonArray.Clear;
+var
+  i: Integer;
 begin
-  if Assigned(FArray) then
+  if not Assigned(FArray) then
+    Exit;
+  if FOwned then
+  begin
     FreeAndNil(FArray);
-  FArray := System.JSON.TJSONArray.Create;
-  FJsonWrappers.Clear;
-  FArrayWrappers.Clear;
+    FArray := System.JSON.TJSONArray.Create;
+  end
+  else
+    // 非拥有视图：就地清空共享结构，逐个移除并释放元素（Remove 只提取不释放）
+    for i := FArray.Count - 1 downto 0 do
+      FArray.Remove(i).Free;
 end;
 
 function TJsonArray.Clone: IJsonArray;
