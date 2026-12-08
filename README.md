@@ -5,18 +5,18 @@
 ## 特性
 
 - **类型化属性访问** - 使用 `S/I/L/F/B/D` 属性直接读写不同类型值
-- **日期时间支持** - 内置 ISO 8601 日期格式自动转换，可识别时区后缀
+- **日期时间支持** - 内置 ISO 8601 日期格式自动转换，可校验并识别时区后缀，不受系统区域设置影响
 - **链式调用** - 支持流式 API，代码更简洁
-- **自动内存管理** - 基于接口引用计数，无需手动释放
+- **自动内存管理** - 基于接口引用计数，子视图自动保活根对象，无需手动释放
 - **嵌套对象支持** - 轻松创建和访问多层嵌套结构
 - **路径访问** - 支持 `info.city`、`users.0.name` 格式的路径访问
 - **Null 值处理** - 支持 `IsNull`/`SetNull` 操作
-- **安全获取值** - `TryGet*` 系列方法避免键不存在时的异常
-- **文件读写** - `SaveToFile`/`LoadFromFile` 便捷操作
-- **扁平化处理** - `Flatten` 嵌套结构转换
+- **安全获取值** - `TryGet*` 系列方法避免键不存在、值为 `null` 或数值溢出时的异常
+- **文件读写** - `SaveToFile`/`LoadFromFile` 便捷操作，默认按 RFC 8259 写出无 BOM UTF-8，读取自动兼容带/无 BOM 文件
+- **扁平化处理** - `Flatten` 嵌套结构转换，内置最大深度保护与键冲突去重
 - **类型判断** - `GetValueType` 获取值的实际类型
-- **深拷贝** - `Clone` 方法支持对象克隆
-- **零依赖** - 仅依赖 Delphi 标准库
+- **深拷贝** - `Clone` 方法支持底层节点直接克隆
+- **零依赖** - 仅依赖 Delphi 跨平台标准库
 
 ## 快速开始
 
@@ -86,12 +86,12 @@ end;
 支持的日期格式：
 - ISO 8601 带毫秒: `2024-01-15T09:30:00.000`
 - ISO 8601 不带毫秒: `2024-01-15T09:30:00`
-- 带时区: `2024-01-15T09:30:00+08:00`
+- 带时区: `2024-01-15T09:30:00+08:00` / `2024-01-15T09:30:00-0500` / `2024-01-15T09:30:00+08`
 - UTC 标记: `2024-01-15T09:30:00Z`
 - 空格分隔: `2024-01-15 09:30:00`
 - 简短日期: `2024-01-15`
 
-> 时区说明：解析时只识别并剥离 `Z`/`z`、`±hh:mm`、`±hhmm` 后缀，不做时区换算，返回的就是字符串中的本地时间值。若需要统一到 UTC 或本机时区，请在读取后自行换算。时间部分若含无法识别的字符，整个值按解析失败处理。
+> 时区说明：解析时会严格校验并剥离 `Z`/`z`、`±hh:mm`、`±hhmm`、`±hh` 后缀，不做时区换算，返回的就是字符串中的本地时间值。若需要统一到 UTC 或本机时区，请在读取后自行换算。日期、时间或时区格式非法时整体按解析失败处理。
 
 ### Null 值处理
 
@@ -142,9 +142,9 @@ begin
   if Json.TryGetA('tags', Tags) then
     Writeln('标签数: ' + IntToStr(Tags.Count));
   
-  // 键不存在时返回 False
+  // 键不存在、值为 null 或类型/数值转换失败时均返回 False
   if not Json.TryGetS('not_exists', Name) then
-    Writeln('键不存在');
+    Writeln('键不存在或为 null');
 end;
 ```
 
@@ -230,15 +230,16 @@ end;
 var
   Json: IJson;
 begin
-  // 创建并保存
+  // 创建并保存（默认无 BOM 的 UTF-8，符合 RFC 8259；如需 BOM 可传 WriteBOM := True）
   Json := TJson.Create;
   Json.S['name'] := '测试';
   Json.I['version'] := 1;
   Json.SaveToFile('config.json');
   
-  // 从文件加载
+  // 从文件加载（文件不存在或解析失败返回 nil）
   Json := TJson.LoadFromFile('config.json');
-  Writeln(Json.S['name']);
+  if Assigned(Json) then
+    Writeln(Json.S['name']);
   
   // 也可以使用 ParseFile (别名)
   Json := TJson.ParseFile('config.json');
@@ -249,7 +250,7 @@ end;
 
 ```delphi
 var
-  Json, Flat, Restored: IJson;
+  Json, Flat: IJson;
 begin
   // 原始嵌套 JSON
   Json := TJson.Create;
@@ -357,12 +358,12 @@ end;
 | `IsNull(Key)` | 检查值是否为 null |
 | `SetNull(Key)` | 设置值为 null |
 | `GetValueType(Key)` | 获取值的类型 |
-| `TryGetS(Key, out)` | 安全获取字符串值 |
-| `TryGetI(Key, out)` | 安全获取整数值 |
-| `TryGetL(Key, out)` | 安全获取长整数值 |
-| `TryGetF(Key, out)` | 安全获取浮点数值 |
-| `TryGetB(Key, out)` | 安全获取布尔值 |
-| `TryGetD(Key, out)` | 安全获取日期时间值 |
+| `TryGetS(Key, out)` | 安全获取字符串值（缺键或 null 返回 False） |
+| `TryGetI(Key, out)` | 安全获取整数值（缺键、null 或溢出返回 False） |
+| `TryGetL(Key, out)` | 安全获取长整数值（缺键、null 或溢出返回 False） |
+| `TryGetF(Key, out)` | 安全获取浮点数值（区域无关，缺键或 null 返回 False） |
+| `TryGetB(Key, out)` | 安全获取布尔值（缺键、null 或非法串返回 False） |
+| `TryGetD(Key, out)` | 安全获取日期时间值（缺键、null 或非法日期返回 False） |
 | `TryGetO(Key, out)` | 安全获取嵌套对象 |
 | `TryGetA(Key, out)` | 安全获取数组 |
 | `Contains(Key)` | 检查键是否存在 |
@@ -372,7 +373,7 @@ end;
 | `Count` | 获取键数量 |
 | `ToJSON` | 输出紧凑 JSON 字符串 |
 | `Format` | 输出格式化 JSON 字符串 |
-| `SaveToFile(FileName)` | 保存到文件 |
+| `SaveToFile(FileName, WriteBOM)` | 保存到文件（默认无 BOM UTF-8） |
 | `Clone` | 深拷贝对象 |
 | `Flatten` | 扁平化嵌套结构 |
 | `Flatten(Prefix)` | 带前缀扁平化 |
@@ -455,17 +456,18 @@ end;
 ## 文件结构
 
 ```
-jsontest/
+SimpleJSON/
 ├── SimpleJSON.pas        # 核心封装单元
 ├── SimpleJSONDemo.dpr    # 演示程序
 ├── SimpleJSONTests.dpr   # 回归测试程序
+├── LICENSE               # MIT 许可证
 └── README.md             # 本文档
 ```
 
 ## 编译要求
 
 - Delphi 10.4 Sydney 或更高版本
-- 支持 Win32/Win64 平台
+- 支持 Win32/Win64 及 Delphi 跨平台 RTL 目标（macOS、Linux、Android、iOS）
 
 ## 编译方法
 
@@ -476,7 +478,7 @@ dcc32 SimpleJSONTests.dpr   # 回归测试，直接运行可执行文件即可
 
 ## 生命周期注意事项
 
-- 通过 `O[...]`/`A[...]` 获取的嵌套视图不拥有数据、也不延长根对象的生命周期，请保证根对象在子视图使用期间仍然存活。
+- 通过 `O[...]`/`A[...]`/`TryGetO`/`TryGetA` 获取的嵌套视图会自动持有根对象接口引用，保证子视图存活期间根对象不会被提前释放。
 - `Delete` 会立即释放被移除的元素，`Clear` 会释放全部元素；在此之前取出的子视图会随之失效，请勿继续访问。
 - 对已有键重新赋值（如 `S['k'] := ...`、`I['k'] := ...`）以及 `Remove('k')` 会释放旧值；如果旧值是对象或数组，之前由 `O[...]`/`A[...]` 取出的子视图会随之失效。
 

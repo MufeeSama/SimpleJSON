@@ -7,6 +7,7 @@ uses
 
 const
   JSON_DATE_FORMAT = 'yyyy-mm-dd"T"hh:nn:ss.zzz';
+  MAX_FLATTEN_DEPTH = 128;
 
 type
   TJsonValueType = (jvtNull, jvtString, jvtNumber, jvtBoolean, jvtObject, jvtArray);
@@ -15,7 +16,7 @@ type
   IJsonArray = interface;
 
   IJsonArray = interface
-    ['{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}']
+    ['{FF65B5B8-D083-45B4-82FB-F5972D61569E}']
     function GetCount: Integer;
     function GetS(Index: Integer): string;
     function GetI(Index: Integer): Integer;
@@ -27,7 +28,7 @@ type
     function GetA(Index: Integer): IJsonArray;
     function IsNull(Index: Integer): Boolean;
     function GetValueType(Index: Integer): TJsonValueType;
-    
+
     function Add(const Value: string): IJsonArray; overload;
     function Add(Value: Integer): IJsonArray; overload;
     function Add(Value: Int64): IJsonArray; overload;
@@ -40,10 +41,10 @@ type
     procedure Delete(Index: Integer);
     procedure Clear;
     function Clone: IJsonArray;
-    
+
     function ToJSON: string;
     function Format: string;
-    
+
     property Count: Integer read GetCount;
     property S[Index: Integer]: string read GetS;
     property I[Index: Integer]: Integer read GetI;
@@ -56,7 +57,7 @@ type
   end;
 
   IJson = interface
-    ['{B2C3D4E5-F6A7-8901-BCDE-F12345678901}']
+    ['{B4820FE5-BA92-4B9A-8372-1890049ECE26}']
     function GetS(const Key: string): string;
     procedure SetS(const Key, Value: string);
     function GetI(const Key: string): Integer;
@@ -72,11 +73,11 @@ type
     function GetO(const Key: string): IJson;
     function GetA(const Key: string): IJsonArray;
     function GetPath(const Path: string): string;
-    
+
     function IsNull(const Key: string): Boolean;
     procedure SetNull(const Key: string);
     function GetValueType(const Key: string): TJsonValueType;
-    
+
     function TryGetS(const Key: string; out Value: string): Boolean;
     function TryGetI(const Key: string; out Value: Integer): Boolean;
     function TryGetL(const Key: string; out Value: Int64): Boolean;
@@ -85,20 +86,20 @@ type
     function TryGetD(const Key: string; out Value: TDateTime): Boolean;
     function TryGetO(const Key: string; out Value: IJson): Boolean;
     function TryGetA(const Key: string; out Value: IJsonArray): Boolean;
-    
+
     function Contains(const Key: string): Boolean;
     procedure Remove(const Key: string);
     procedure Clear;
     function GetKeys: TArray<string>;
     function GetCount: Integer;
-    
+
     function ToJSON: string;
     function Format: string;
-    procedure SaveToFile(const FileName: string);
+    procedure SaveToFile(const FileName: string; WriteBOM: Boolean = False);
     function Clone: IJson;
     function Flatten: IJson; overload;
     function Flatten(const Prefix: string): IJson; overload;
-    
+
     property S[const Key: string]: string read GetS write SetS;
     property I[const Key: string]: Integer read GetI write SetI;
     property L[const Key: string]: Int64 read GetL write SetL;
@@ -117,6 +118,9 @@ type
   private
     FObject: System.JSON.TJSONObject;
     FOwned: Boolean;
+    FOwner: IInterface;
+    procedure EnsureObject;
+    function GetRootOwner: IInterface;
     function GetS(const Key: string): string;
     procedure SetS(const Key, Value: string);
     function GetI(const Key: string): Integer;
@@ -134,17 +138,18 @@ type
     function GetPath(const Path: string): string;
   public
     constructor Create; overload;
-    constructor Create(AObject: System.JSON.TJSONObject; AOwned: Boolean = True); overload;
+    constructor Create(AObject: System.JSON.TJSONObject; AOwned: Boolean = True;
+      const AOwner: IInterface = nil); overload;
     destructor Destroy; override;
-    
+
     class function Parse(const JSONString: string): IJson; static;
     class function ParseFile(const FileName: string): IJson; static;
     class function LoadFromFile(const FileName: string): IJson; static;
-    
+
     function IsNull(const Key: string): Boolean;
     procedure SetNull(const Key: string);
     function GetValueType(const Key: string): TJsonValueType;
-    
+
     function TryGetS(const Key: string; out Value: string): Boolean;
     function TryGetI(const Key: string; out Value: Integer): Boolean;
     function TryGetL(const Key: string; out Value: Int64): Boolean;
@@ -153,20 +158,20 @@ type
     function TryGetD(const Key: string; out Value: TDateTime): Boolean;
     function TryGetO(const Key: string; out Value: IJson): Boolean;
     function TryGetA(const Key: string; out Value: IJsonArray): Boolean;
-    
+
     function Contains(const Key: string): Boolean;
     procedure Remove(const Key: string);
     procedure Clear;
     function GetKeys: TArray<string>;
     function GetCount: Integer;
-    
+
     function ToJSON: string;
     function Format: string;
-    procedure SaveToFile(const FileName: string);
+    procedure SaveToFile(const FileName: string; WriteBOM: Boolean = False);
     function Clone: IJson;
     function Flatten: IJson; overload;
     function Flatten(const Prefix: string): IJson; overload;
-    
+
     property S[const Key: string]: string read GetS write SetS;
     property I[const Key: string]: Integer read GetI write SetI;
     property L[const Key: string]: Int64 read GetL write SetL;
@@ -183,6 +188,9 @@ type
   private
     FArray: System.JSON.TJSONArray;
     FOwned: Boolean;
+    FOwner: IInterface;
+    procedure EnsureArray;
+    function GetRootOwner: IInterface;
     function GetCount: Integer;
     function GetS(Index: Integer): string;
     function GetI(Index: Integer): Integer;
@@ -194,14 +202,15 @@ type
     function GetA(Index: Integer): IJsonArray;
   public
     constructor Create; overload;
-    constructor Create(AArray: System.JSON.TJSONArray; AOwned: Boolean = True); overload;
+    constructor Create(AArray: System.JSON.TJSONArray; AOwned: Boolean = True;
+      const AOwner: IInterface = nil); overload;
     destructor Destroy; override;
-    
+
     class function Parse(const JSONString: string): IJsonArray; static;
-    
+
     function IsNull(Index: Integer): Boolean;
     function GetValueType(Index: Integer): TJsonValueType;
-    
+
     function Add(const Value: string): IJsonArray; overload;
     function Add(Value: Integer): IJsonArray; overload;
     function Add(Value: Int64): IJsonArray; overload;
@@ -214,10 +223,10 @@ type
     procedure Delete(Index: Integer);
     procedure Clear;
     function Clone: IJsonArray;
-    
+
     function ToJSON: string;
     function Format: string;
-    
+
     property Count: Integer read GetCount;
     property S[Index: Integer]: string read GetS;
     property I[Index: Integer]: Integer read GetI;
@@ -236,11 +245,24 @@ implementation
 uses
   System.DateUtils, System.IOUtils;
 
+function IsAllDigits(const S: string): Boolean;
+var
+  i: Integer;
+begin
+  Result := S <> '';
+  if not Result then
+    Exit;
+  for i := 1 to Length(S) do
+    if (S[i] < '0') or (S[i] > '9') then
+      Exit(False);
+end;
+
 function TryParseJSONDateTime(const S: string; out Value: TDateTime): Boolean;
 var
   Year, Month, Day, Hour, Min, Sec, MSec: Word;
-  DateStr, TimeStr, MSStr: string;
-  P, TempInt: Integer;
+  DateStr, TimeStr, TzStr, MSStr: string;
+  P, DotPos, TzHour, TzMin: Integer;
+  HasTimeSep: Boolean;
 begin
   Result := False;
   Value := 0;
@@ -249,6 +271,7 @@ begin
 
   DateStr := S;
   TimeStr := '';
+  HasTimeSep := False;
 
   // 分离日期和时间（'T'/'t' 或空格分隔）
   P := Pos('T', DateStr);
@@ -258,13 +281,35 @@ begin
     P := Pos(' ', DateStr);
   if P > 0 then
   begin
+    HasTimeSep := True;
     TimeStr := Copy(DateStr, P + 1, MaxInt);
     DateStr := Copy(DateStr, 1, P - 1);
+    if TimeStr = '' then
+      Exit;
   end;
 
-  // 剥离时区后缀（Z/z / +08:00 / -0500），避免污染毫秒解析
-  if TimeStr <> '' then
+  // 严格校验日期 yyyy-mm-dd（固定长度 10、'-' 分隔、纯 ASCII 数字）
+  if (Length(DateStr) <> 10) or (DateStr[5] <> '-') or (DateStr[8] <> '-') then
+    Exit;
+  if not (IsAllDigits(Copy(DateStr, 1, 4)) and
+          IsAllDigits(Copy(DateStr, 6, 2)) and
+          IsAllDigits(Copy(DateStr, 9, 2))) then
+    Exit;
+
+  Year := StrToInt(Copy(DateStr, 1, 4));
+  Month := StrToInt(Copy(DateStr, 6, 2));
+  Day := StrToInt(Copy(DateStr, 9, 2));
+  if (Year < 1) or (Year > 9999) or (Month < 1) or (Month > 12) or (Day < 1) or (Day > 31) then
+    Exit;
+
+  Hour := 0;
+  Min := 0;
+  Sec := 0;
+  MSec := 0;
+
+  if HasTimeSep then
   begin
+    // 校验并剥离时区后缀（Z/z、±hh:mm、±hhmm、±hh）
     if (TimeStr[Length(TimeStr)] = 'Z') or (TimeStr[Length(TimeStr)] = 'z') then
       TimeStr := Copy(TimeStr, 1, Length(TimeStr) - 1)
     else
@@ -273,66 +318,78 @@ begin
       if P = 0 then
         P := Pos('-', TimeStr);
       if P > 0 then
+      begin
+        TzStr := Copy(TimeStr, P + 1, MaxInt);
         TimeStr := Copy(TimeStr, 1, P - 1);
-    end;
-  end;
+        if (Length(TzStr) = 5) and (TzStr[3] = ':') and
+           IsAllDigits(Copy(TzStr, 1, 2)) and IsAllDigits(Copy(TzStr, 4, 2)) then
+        begin
+          TzHour := StrToInt(Copy(TzStr, 1, 2));
+          TzMin := StrToInt(Copy(TzStr, 4, 2));
+        end
+        else if (Length(TzStr) = 4) and IsAllDigits(TzStr) then
+        begin
+          TzHour := StrToInt(Copy(TzStr, 1, 2));
+          TzMin := StrToInt(Copy(TzStr, 3, 2));
+        end
+        else if (Length(TzStr) = 2) and IsAllDigits(TzStr) then
+        begin
+          TzHour := StrToInt(TzStr);
+          TzMin := 0;
+        end
+        else
+          Exit;
 
-  // 时间部分只允许数字、冒号和小数分隔符；存在无法识别的尾部内容时整体判为失败，
-  // 避免把 "2024-01-15T09:30:00abc" 之类输入静默解析成 "09:30:00"
-  for P := 1 to Length(TimeStr) do
-    if not (((TimeStr[P] >= '0') and (TimeStr[P] <= '9')) or
-            (TimeStr[P] = ':') or (TimeStr[P] = '.') or (TimeStr[P] = ',')) then
+        if (TzHour > 23) or (TzMin > 59) then
+          Exit;
+      end;
+    end;
+
+    if TimeStr = '' then
       Exit;
 
-  // 解析日期 yyyy-mm-dd
-  if Length(DateStr) < 10 then
-    Exit;
-  if not TryStrToInt(Copy(DateStr, 1, 4), TempInt) then Exit;
-  Year := TempInt;
-  if not TryStrToInt(Copy(DateStr, 6, 2), TempInt) then Exit;
-  Month := TempInt;
-  if not TryStrToInt(Copy(DateStr, 9, 2), TempInt) then Exit;
-  Day := TempInt;
-  if (Year < 1) or (Year > 9999) then Exit;
-  if (Month < 1) or (Month > 12) then Exit;
-  if (Day < 1) or (Day > 31) then Exit;
-
-  // 解析时间与毫秒（支持 1-3 位小数秒）
-  Hour := 0;
-  Min := 0;
-  Sec := 0;
-  MSec := 0;
-  if TimeStr <> '' then
-  begin
-    if Length(TimeStr) >= 2 then
-      if TryStrToInt(Copy(TimeStr, 1, 2), TempInt) then Hour := TempInt;
-    if Length(TimeStr) >= 5 then
-      if TryStrToInt(Copy(TimeStr, 4, 2), TempInt) then Min := TempInt;
-    if Length(TimeStr) >= 8 then
-      if TryStrToInt(Copy(TimeStr, 7, 2), TempInt) then Sec := TempInt;
-
-    // ISO 8601 允许用 '.' 或 ',' 作为小数秒分隔符
-    P := Pos('.', TimeStr);
-    if P = 0 then
-      P := Pos(',', TimeStr);
-    if P > 0 then
+    // 拆分可选小数秒（ISO 8601 允许 '.' 或 ','）
+    DotPos := Pos('.', TimeStr);
+    if DotPos = 0 then
+      DotPos := Pos(',', TimeStr);
+    if DotPos > 0 then
     begin
-      MSStr := Copy(TimeStr, P + 1, MaxInt);
+      MSStr := Copy(TimeStr, DotPos + 1, MaxInt);
+      TimeStr := Copy(TimeStr, 1, DotPos - 1);
+      if not IsAllDigits(MSStr) then
+        Exit;
       if Length(MSStr) > 3 then
         MSStr := Copy(MSStr, 1, 3);
       while Length(MSStr) < 3 do
         MSStr := MSStr + '0';
-      if TryStrToInt(MSStr, TempInt) then MSec := TempInt;
+      MSec := StrToInt(MSStr);
     end;
+
+    // 严格校验时间部分：hh:mm 或 hh:mm:ss（带小数秒时必须为 hh:mm:ss）
+    if (Length(TimeStr) = 5) and (DotPos = 0) and (TimeStr[3] = ':') and
+       IsAllDigits(Copy(TimeStr, 1, 2)) and IsAllDigits(Copy(TimeStr, 4, 2)) then
+    begin
+      Hour := StrToInt(Copy(TimeStr, 1, 2));
+      Min := StrToInt(Copy(TimeStr, 4, 2));
+    end
+    else if (Length(TimeStr) = 8) and (TimeStr[3] = ':') and (TimeStr[6] = ':') and
+            IsAllDigits(Copy(TimeStr, 1, 2)) and IsAllDigits(Copy(TimeStr, 4, 2)) and
+            IsAllDigits(Copy(TimeStr, 7, 2)) then
+    begin
+      Hour := StrToInt(Copy(TimeStr, 1, 2));
+      Min := StrToInt(Copy(TimeStr, 4, 2));
+      Sec := StrToInt(Copy(TimeStr, 7, 2));
+    end
+    else
+      Exit;
+
+    if (Hour > 23) or (Min > 59) or (Sec > 59) then
+      Exit;
   end;
 
-  try
-    Value := EncodeDateTime(Year, Month, Day, Hour, Min, Sec, MSec);
-    Result := True;
-  except
-    Result := False;
+  Result := TryEncodeDateTime(Year, Month, Day, Hour, Min, Sec, MSec, Value);
+  if not Result then
     Value := 0;
-  end;
 end;
 
 { TJson }
@@ -342,20 +399,42 @@ begin
   inherited Create;
   FObject := System.JSON.TJSONObject.Create;
   FOwned := True;
+  FOwner := nil;
 end;
 
-constructor TJson.Create(AObject: System.JSON.TJSONObject; AOwned: Boolean);
+constructor TJson.Create(AObject: System.JSON.TJSONObject; AOwned: Boolean;
+  const AOwner: IInterface);
 begin
   inherited Create;
   FObject := AObject;
   FOwned := AOwned;
+  FOwner := AOwner;
 end;
 
 destructor TJson.Destroy;
 begin
   if FOwned and Assigned(FObject) then
     FObject.Free;
+  FOwner := nil;
   inherited;
+end;
+
+procedure TJson.EnsureObject;
+begin
+  if not Assigned(FObject) then
+  begin
+    FObject := System.JSON.TJSONObject.Create;
+    FOwned := True;
+    FOwner := nil;
+  end;
+end;
+
+function TJson.GetRootOwner: IInterface;
+begin
+  if Assigned(FOwner) then
+    Result := FOwner
+  else
+    Result := Self;
 end;
 
 class function TJson.Parse(const JSONString: string): IJson;
@@ -378,6 +457,8 @@ var
   Encoding: TEncoding;
   BOMLength: Integer;
 begin
+  if not TFile.Exists(FileName) then
+    Exit(nil);
   // 按字节读取后识别 BOM；无 BOM 时按 UTF-8 解码。
   // 不能用 TFile.ReadAllText(Path, TEncoding.UTF8)：它无条件跳过 3 字节前导码，会破坏无 BOM 文件。
   Bytes := TFile.ReadAllBytes(FileName);
@@ -405,8 +486,7 @@ procedure TJson.SetS(const Key, Value: string);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
   FObject.AddPair(Key, Value);
@@ -417,21 +497,16 @@ var
   Value: System.JSON.TJSONValue;
 begin
   Result := 0;
-  if Assigned(FObject) and FObject.TryGetValue(Key, Value) then
-  begin
-    if Value is System.JSON.TJSONNumber then
-      Result := System.JSON.TJSONNumber(Value).AsInt
-    else
-      TryStrToInt(Value.Value, Result);
-  end;
+  if Assigned(FObject) and FObject.TryGetValue(Key, Value) and
+     not (Value is System.JSON.TJSONNull) then
+    TryStrToInt(Value.Value, Result);
 end;
 
 procedure TJson.SetI(const Key: string; Value: Integer);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
   FObject.AddPair(Key, Value);
@@ -442,21 +517,16 @@ var
   Value: System.JSON.TJSONValue;
 begin
   Result := 0;
-  if Assigned(FObject) and FObject.TryGetValue(Key, Value) then
-  begin
-    if Value is System.JSON.TJSONNumber then
-      Result := System.JSON.TJSONNumber(Value).AsInt64
-    else
-      TryStrToInt64(Value.Value, Result);
-  end;
+  if Assigned(FObject) and FObject.TryGetValue(Key, Value) and
+     not (Value is System.JSON.TJSONNull) then
+    TryStrToInt64(Value.Value, Result);
 end;
 
 procedure TJson.SetL(const Key: string; Value: Int64);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
   FObject.AddPair(Key, Value);
@@ -467,21 +537,16 @@ var
   Value: System.JSON.TJSONValue;
 begin
   Result := 0.0;
-  if Assigned(FObject) and FObject.TryGetValue(Key, Value) then
-  begin
-    if Value is System.JSON.TJSONNumber then
-      Result := System.JSON.TJSONNumber(Value).AsDouble
-    else
-      TryStrToFloat(Value.Value, Result);
-  end;
+  if Assigned(FObject) and FObject.TryGetValue(Key, Value) and
+     not (Value is System.JSON.TJSONNull) then
+    TryStrToFloat(Value.Value, Result, TFormatSettings.Invariant);
 end;
 
 procedure TJson.SetF(const Key: string; Value: Double);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
   FObject.AddPair(Key, Value);
@@ -492,7 +557,8 @@ var
   Value: System.JSON.TJSONValue;
 begin
   Result := False;
-  if Assigned(FObject) and FObject.TryGetValue(Key, Value) then
+  if Assigned(FObject) and FObject.TryGetValue(Key, Value) and
+     not (Value is System.JSON.TJSONNull) then
   begin
     if Value is System.JSON.TJSONBool then
       Result := System.JSON.TJSONBool(Value).AsBoolean
@@ -505,8 +571,7 @@ procedure TJson.SetB(const Key: string; Value: Boolean);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
   FObject.AddPair(Key, Value);
@@ -518,7 +583,8 @@ var
   StrValue: string;
 begin
   Result := 0;
-  if Assigned(FObject) and FObject.TryGetValue(Key, Value) then
+  if Assigned(FObject) and FObject.TryGetValue(Key, Value) and
+     not (Value is System.JSON.TJSONNull) then
   begin
     StrValue := Value.Value;
     TryParseJSONDateTime(StrValue, Result);
@@ -529,11 +595,10 @@ procedure TJson.SetD(const Key: string; Value: TDateTime);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
-  FObject.AddPair(Key, FormatDateTime(JSON_DATE_FORMAT, Value));
+  FObject.AddPair(Key, FormatDateTime(JSON_DATE_FORMAT, Value, TFormatSettings.Invariant));
 end;
 
 function TJson.GetO(const Key: string): IJson;
@@ -542,18 +607,17 @@ var
   NewObj: System.JSON.TJSONObject;
 begin
   Result := nil;
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   if FObject.TryGetValue(Key, Value) then
   begin
     if Value is System.JSON.TJSONObject then
-      Result := TJson.Create(System.JSON.TJSONObject(Value), False);
+      Result := TJson.Create(System.JSON.TJSONObject(Value), False, GetRootOwner);
   end
   else
   begin
     NewObj := System.JSON.TJSONObject.Create;
     FObject.AddPair(Key, NewObj);
-    Result := TJson.Create(NewObj, False);
+    Result := TJson.Create(NewObj, False, GetRootOwner);
   end;
 end;
 
@@ -563,18 +627,17 @@ var
   NewArr: System.JSON.TJSONArray;
 begin
   Result := nil;
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   if FObject.TryGetValue(Key, Value) then
   begin
     if Value is System.JSON.TJSONArray then
-      Result := TJsonArray.Create(System.JSON.TJSONArray(Value), False);
+      Result := TJsonArray.Create(System.JSON.TJSONArray(Value), False, GetRootOwner);
   end
   else
   begin
     NewArr := System.JSON.TJSONArray.Create;
     FObject.AddPair(Key, NewArr);
-    Result := TJsonArray.Create(NewArr, False);
+    Result := TJsonArray.Create(NewArr, False, GetRootOwner);
   end;
 end;
 
@@ -592,11 +655,11 @@ begin
     Exit;
   Parts := Path.Split(['.', '[', ']'], TStringSplitOptions.ExcludeEmpty);
   CurrentValue := FObject;
-  
+
   for i := 0 to Length(Parts) - 1 do
   begin
     Key := Parts[i];
-    
+
     if CurrentValue is System.JSON.TJSONObject then
     begin
       CurrentObj := System.JSON.TJSONObject(CurrentValue);
@@ -614,7 +677,7 @@ begin
     else
       Exit;
   end;
-  
+
   if Assigned(CurrentValue) then
     Result := CurrentValue.Value;
 end;
@@ -632,8 +695,7 @@ procedure TJson.SetNull(const Key: string);
 var
   OldPair: System.JSON.TJSONPair;
 begin
-  if not Assigned(FObject) then
-    FObject := System.JSON.TJSONObject.Create;
+  EnsureObject;
   OldPair := FObject.RemovePair(Key);
   OldPair.Free;
   FObject.AddPair(Key, System.JSON.TJSONNull.Create);
@@ -665,8 +727,9 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := '';
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and not (JSONValue is System.JSON.TJSONNull) then
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            not (JSONValue is System.JSON.TJSONNull);
+  if Result then
     Value := JSONValue.Value;
 end;
 
@@ -675,14 +738,10 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := 0;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and not (JSONValue is System.JSON.TJSONNull) then
-  begin
-    if JSONValue is System.JSON.TJSONNumber then
-      Value := System.JSON.TJSONNumber(JSONValue).AsInt
-    else
-      Result := TryStrToInt(JSONValue.Value, Value);
-  end;
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            not (JSONValue is System.JSON.TJSONNull);
+  if Result then
+    Result := TryStrToInt(JSONValue.Value, Value);
 end;
 
 function TJson.TryGetL(const Key: string; out Value: Int64): Boolean;
@@ -690,14 +749,10 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := 0;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and not (JSONValue is System.JSON.TJSONNull) then
-  begin
-    if JSONValue is System.JSON.TJSONNumber then
-      Value := System.JSON.TJSONNumber(JSONValue).AsInt64
-    else
-      Result := TryStrToInt64(JSONValue.Value, Value);
-  end;
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            not (JSONValue is System.JSON.TJSONNull);
+  if Result then
+    Result := TryStrToInt64(JSONValue.Value, Value);
 end;
 
 function TJson.TryGetF(const Key: string; out Value: Double): Boolean;
@@ -705,14 +760,10 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := 0.0;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and not (JSONValue is System.JSON.TJSONNull) then
-  begin
-    if JSONValue is System.JSON.TJSONNumber then
-      Value := System.JSON.TJSONNumber(JSONValue).AsDouble
-    else
-      Result := TryStrToFloat(JSONValue.Value, Value);
-  end;
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            not (JSONValue is System.JSON.TJSONNull);
+  if Result then
+    Result := TryStrToFloat(JSONValue.Value, Value, TFormatSettings.Invariant);
 end;
 
 function TJson.TryGetB(const Key: string; out Value: Boolean): Boolean;
@@ -720,13 +771,18 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := False;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and not (JSONValue is System.JSON.TJSONNull) then
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            not (JSONValue is System.JSON.TJSONNull);
+  if Result then
   begin
     if JSONValue is System.JSON.TJSONBool then
       Value := System.JSON.TJSONBool(JSONValue).AsBoolean
+    else if SameText(JSONValue.Value, 'true') then
+      Value := True
+    else if SameText(JSONValue.Value, 'false') then
+      Value := False
     else
-      Value := SameText(JSONValue.Value, 'true');
+      Result := False;
   end;
 end;
 
@@ -736,8 +792,9 @@ var
   StrValue: string;
 begin
   Value := 0;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and not (JSONValue is System.JSON.TJSONNull) then
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            not (JSONValue is System.JSON.TJSONNull);
+  if Result then
   begin
     StrValue := JSONValue.Value;
     Result := TryParseJSONDateTime(StrValue, Value);
@@ -749,11 +806,10 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := nil;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and (JSONValue is System.JSON.TJSONObject) then
-    Value := TJson.Create(System.JSON.TJSONObject(JSONValue), False)
-  else
-    Result := False;
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            (JSONValue is System.JSON.TJSONObject);
+  if Result then
+    Value := TJson.Create(System.JSON.TJSONObject(JSONValue), False, GetRootOwner);
 end;
 
 function TJson.TryGetA(const Key: string; out Value: IJsonArray): Boolean;
@@ -761,11 +817,10 @@ var
   JSONValue: System.JSON.TJSONValue;
 begin
   Value := nil;
-  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue);
-  if Result and (JSONValue is System.JSON.TJSONArray) then
-    Value := TJsonArray.Create(System.JSON.TJSONArray(JSONValue), False)
-  else
-    Result := False;
+  Result := Assigned(FObject) and FObject.TryGetValue(Key, JSONValue) and
+            (JSONValue is System.JSON.TJSONArray);
+  if Result then
+    Value := TJsonArray.Create(System.JSON.TJSONArray(JSONValue), False, GetRootOwner);
 end;
 
 function TJson.Contains(const Key: string): Boolean;
@@ -839,30 +894,49 @@ begin
     Result := '{}';
 end;
 
-procedure TJson.SaveToFile(const FileName: string);
+procedure TJson.SaveToFile(const FileName: string; WriteBOM: Boolean);
 var
-  List: TStringList;
+  Bytes, Preamble, Combined: TBytes;
 begin
-  List := TStringList.Create;
-  try
-    List.Text := Format;
-    List.SaveToFile(FileName, TEncoding.UTF8);
-  finally
-    List.Free;
-  end;
+  // 默认按 RFC 8259 写出无 BOM 的 UTF-8；如需兼容旧工具可传 WriteBOM := True
+  Bytes := TEncoding.UTF8.GetBytes(Format);
+  if WriteBOM then
+  begin
+    Preamble := TEncoding.UTF8.GetPreamble;
+    SetLength(Combined, Length(Preamble) + Length(Bytes));
+    if Length(Preamble) > 0 then
+      Move(Preamble[0], Combined[0], Length(Preamble));
+    if Length(Bytes) > 0 then
+      Move(Bytes[0], Combined[Length(Preamble)], Length(Bytes));
+    TFile.WriteAllBytes(FileName, Combined);
+  end
+  else
+    TFile.WriteAllBytes(FileName, Bytes);
 end;
 
 function TJson.Clone: IJson;
 begin
   if Assigned(FObject) then
-    Result := TJson.Parse(FObject.ToJSON)
+    Result := TJson.Create(FObject.Clone as System.JSON.TJSONObject, True)
   else
     Result := TJson.Create;
 end;
 
-procedure DoFlattenArray(Arr: System.JSON.TJSONArray; const Prefix: string; Result: System.JSON.TJSONObject); forward;
+procedure DoFlattenArray(Arr: System.JSON.TJSONArray; const Prefix: string;
+  Result: System.JSON.TJSONObject; Depth: Integer); forward;
 
-procedure DoFlattenObject(Obj: System.JSON.TJSONObject; const Prefix: string; Result: System.JSON.TJSONObject);
+procedure PutFlatPair(Result: System.JSON.TJSONObject; const Key: string;
+  Value: System.JSON.TJSONValue);
+var
+  OldPair: System.JSON.TJSONPair;
+begin
+  OldPair := Result.RemovePair(Key);
+  OldPair.Free;
+  Result.AddPair(Key, Value.Clone as System.JSON.TJSONValue);
+end;
+
+procedure DoFlattenObject(Obj: System.JSON.TJSONObject; const Prefix: string;
+  Result: System.JSON.TJSONObject; Depth: Integer);
 var
   i: Integer;
   Key, NewKey: string;
@@ -870,6 +944,8 @@ var
 begin
   if not Assigned(Obj) then
     Exit;
+  if Depth > MAX_FLATTEN_DEPTH then
+    raise Exception.CreateFmt('JSON nesting depth exceeds maximum limit (%d)', [MAX_FLATTEN_DEPTH]);
   for i := 0 to Obj.Count - 1 do
   begin
     Key := Obj.Pairs[i].JsonString.Value;
@@ -878,17 +954,18 @@ begin
     else
       NewKey := Key;
     Value := Obj.Pairs[i].JsonValue;
-    
+
     if Value is System.JSON.TJSONObject then
-      DoFlattenObject(System.JSON.TJSONObject(Value), NewKey, Result)
+      DoFlattenObject(System.JSON.TJSONObject(Value), NewKey, Result, Depth + 1)
     else if Value is System.JSON.TJSONArray then
-      DoFlattenArray(System.JSON.TJSONArray(Value), NewKey, Result)
+      DoFlattenArray(System.JSON.TJSONArray(Value), NewKey, Result, Depth + 1)
     else
-      Result.AddPair(NewKey, Value.Clone as System.JSON.TJSONValue);
+      PutFlatPair(Result, NewKey, Value);
   end;
 end;
 
-procedure DoFlattenArray(Arr: System.JSON.TJSONArray; const Prefix: string; Result: System.JSON.TJSONObject);
+procedure DoFlattenArray(Arr: System.JSON.TJSONArray; const Prefix: string;
+  Result: System.JSON.TJSONObject; Depth: Integer);
 var
   i: Integer;
   NewKey: string;
@@ -896,17 +973,22 @@ var
 begin
   if not Assigned(Arr) then
     Exit;
+  if Depth > MAX_FLATTEN_DEPTH then
+    raise Exception.CreateFmt('JSON nesting depth exceeds maximum limit (%d)', [MAX_FLATTEN_DEPTH]);
   for i := 0 to Arr.Count - 1 do
   begin
-    NewKey := Prefix + '.' + IntToStr(i);
-    Value := Arr.Items[i];
-    
-    if Value is System.JSON.TJSONObject then
-      DoFlattenObject(System.JSON.TJSONObject(Value), NewKey, Result)
-    else if Value is System.JSON.TJSONArray then
-      DoFlattenArray(System.JSON.TJSONArray(Value), NewKey, Result)
+    if Prefix <> '' then
+      NewKey := Prefix + '.' + IntToStr(i)
     else
-      Result.AddPair(NewKey, Value.Clone as System.JSON.TJSONValue);
+      NewKey := IntToStr(i);
+    Value := Arr.Items[i];
+
+    if Value is System.JSON.TJSONObject then
+      DoFlattenObject(System.JSON.TJSONObject(Value), NewKey, Result, Depth + 1)
+    else if Value is System.JSON.TJSONArray then
+      DoFlattenArray(System.JSON.TJSONArray(Value), NewKey, Result, Depth + 1)
+    else
+      PutFlatPair(Result, NewKey, Value);
   end;
 end;
 
@@ -917,7 +999,7 @@ begin
   ResultObj := System.JSON.TJSONObject.Create;
   try
     if Assigned(FObject) then
-      DoFlattenObject(FObject, '', ResultObj);
+      DoFlattenObject(FObject, '', ResultObj, 0);
     Result := TJson.Create(ResultObj, True);
   except
     ResultObj.Free;
@@ -932,7 +1014,7 @@ begin
   ResultObj := System.JSON.TJSONObject.Create;
   try
     if Assigned(FObject) then
-      DoFlattenObject(FObject, Prefix, ResultObj);
+      DoFlattenObject(FObject, Prefix, ResultObj, 0);
     Result := TJson.Create(ResultObj, True);
   except
     ResultObj.Free;
@@ -947,20 +1029,42 @@ begin
   inherited Create;
   FArray := System.JSON.TJSONArray.Create;
   FOwned := True;
+  FOwner := nil;
 end;
 
-constructor TJsonArray.Create(AArray: System.JSON.TJSONArray; AOwned: Boolean);
+constructor TJsonArray.Create(AArray: System.JSON.TJSONArray; AOwned: Boolean;
+  const AOwner: IInterface);
 begin
   inherited Create;
   FArray := AArray;
   FOwned := AOwned;
+  FOwner := AOwner;
 end;
 
 destructor TJsonArray.Destroy;
 begin
   if FOwned and Assigned(FArray) then
     FArray.Free;
+  FOwner := nil;
   inherited;
+end;
+
+procedure TJsonArray.EnsureArray;
+begin
+  if not Assigned(FArray) then
+  begin
+    FArray := System.JSON.TJSONArray.Create;
+    FOwned := True;
+    FOwner := nil;
+  end;
+end;
+
+function TJsonArray.GetRootOwner: IInterface;
+begin
+  if Assigned(FOwner) then
+    Result := FOwner
+  else
+    Result := Self;
 end;
 
 class function TJsonArray.Parse(const JSONString: string): IJsonArray;
@@ -1000,8 +1104,8 @@ begin
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
-    if Value is System.JSON.TJSONNumber then
-      Result := System.JSON.TJSONNumber(Value).AsInt;
+    if not (Value is System.JSON.TJSONNull) then
+      TryStrToInt(Value.Value, Result);
   end;
 end;
 
@@ -1013,8 +1117,8 @@ begin
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
-    if Value is System.JSON.TJSONNumber then
-      Result := System.JSON.TJSONNumber(Value).AsInt64;
+    if not (Value is System.JSON.TJSONNull) then
+      TryStrToInt64(Value.Value, Result);
   end;
 end;
 
@@ -1026,8 +1130,8 @@ begin
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
-    if Value is System.JSON.TJSONNumber then
-      Result := System.JSON.TJSONNumber(Value).AsDouble;
+    if not (Value is System.JSON.TJSONNull) then
+      TryStrToFloat(Value.Value, Result, TFormatSettings.Invariant);
   end;
 end;
 
@@ -1039,8 +1143,13 @@ begin
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
-    if Value is System.JSON.TJSONBool then
-      Result := System.JSON.TJSONBool(Value).AsBoolean;
+    if not (Value is System.JSON.TJSONNull) then
+    begin
+      if Value is System.JSON.TJSONBool then
+        Result := System.JSON.TJSONBool(Value).AsBoolean
+      else
+        Result := SameText(Value.Value, 'true');
+    end;
   end;
 end;
 
@@ -1053,8 +1162,11 @@ begin
   if Assigned(FArray) and (Index >= 0) and (Index < FArray.Count) then
   begin
     Value := FArray.Items[Index];
-    StrValue := Value.Value;
-    TryParseJSONDateTime(StrValue, Result);
+    if not (Value is System.JSON.TJSONNull) then
+    begin
+      StrValue := Value.Value;
+      TryParseJSONDateTime(StrValue, Result);
+    end;
   end;
 end;
 
@@ -1067,7 +1179,7 @@ begin
   begin
     Value := FArray.Items[Index];
     if Value is System.JSON.TJSONObject then
-      Result := TJson.Create(System.JSON.TJSONObject(Value), False);
+      Result := TJson.Create(System.JSON.TJSONObject(Value), False, GetRootOwner);
   end;
 end;
 
@@ -1080,7 +1192,7 @@ begin
   begin
     Value := FArray.Items[Index];
     if Value is System.JSON.TJSONArray then
-      Result := TJsonArray.Create(System.JSON.TJSONArray(Value), False);
+      Result := TJsonArray.Create(System.JSON.TJSONArray(Value), False, GetRootOwner);
   end;
 end;
 
@@ -1115,56 +1227,49 @@ end;
 
 function TJsonArray.Add(const Value: string): IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   FArray.Add(Value);
   Result := Self;
 end;
 
 function TJsonArray.Add(Value: Integer): IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   FArray.Add(Value);
   Result := Self;
 end;
 
 function TJsonArray.Add(Value: Int64): IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   FArray.Add(Value);
   Result := Self;
 end;
 
 function TJsonArray.Add(Value: Double): IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   FArray.Add(Value);
   Result := Self;
 end;
 
 function TJsonArray.Add(Value: Boolean): IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   FArray.Add(Value);
   Result := Self;
 end;
 
 function TJsonArray.Add(Value: TDateTime): IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
-  FArray.Add(FormatDateTime(JSON_DATE_FORMAT, Value));
+  EnsureArray;
+  FArray.Add(FormatDateTime(JSON_DATE_FORMAT, Value, TFormatSettings.Invariant));
   Result := Self;
 end;
 
 function TJsonArray.AddNull: IJsonArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   FArray.AddElement(System.JSON.TJSONNull.Create);
   Result := Self;
 end;
@@ -1173,22 +1278,20 @@ function TJsonArray.AddObject: IJson;
 var
   NewObj: System.JSON.TJSONObject;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   NewObj := System.JSON.TJSONObject.Create;
   FArray.Add(NewObj);
-  Result := TJson.Create(NewObj, False);
+  Result := TJson.Create(NewObj, False, GetRootOwner);
 end;
 
 function TJsonArray.AddArray: IJsonArray;
 var
   NewArr: System.JSON.TJSONArray;
 begin
-  if not Assigned(FArray) then
-    FArray := System.JSON.TJSONArray.Create;
+  EnsureArray;
   NewArr := System.JSON.TJSONArray.Create;
   FArray.Add(NewArr);
-  Result := TJsonArray.Create(NewArr, False);
+  Result := TJsonArray.Create(NewArr, False, GetRootOwner);
 end;
 
 procedure TJsonArray.Delete(Index: Integer);
@@ -1217,7 +1320,7 @@ end;
 function TJsonArray.Clone: IJsonArray;
 begin
   if Assigned(FArray) then
-    Result := TJsonArray.Parse(FArray.ToJSON)
+    Result := TJsonArray.Create(FArray.Clone as System.JSON.TJSONArray, True)
   else
     Result := TJsonArray.Create;
 end;
